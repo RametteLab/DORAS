@@ -4,6 +4,10 @@ import argparse
 import asyncio
 import logging
 from pathlib import Path
+import tomlkit
+import tomllib
+import sys
+
 from src.doras_extension import Phase
 from src.doras_manager import DorasManager
 from src.config import load_params_from_toml
@@ -16,7 +20,6 @@ from src.config import load_params_from_toml
 # New function for BLAST verification using the provided command
 parser = argparse.ArgumentParser()
 parser.add_argument("--toml", type=str, help="Valid TOML file", required=True)
-# parser.add_argument("--test_mode",store, help="Valid TOML file",required=True)
 parser.add_argument(
     "--phase",
     type=Phase,
@@ -44,10 +47,12 @@ parser.add_argument(
     "--no_clean_up", action="store_true", help="Do not remove the concatenanted fastq file"
 )
 parser.add_argument("--debug", action="store_true", help="Enable debug logging")
+parser.add_argument("--validate_toml", action="store_true", help="Validate the TOML file")##TODO TOML validator
 
 args = parser.parse_args()
 
 params = load_params_from_toml(args.toml)
+
 logger = logging.getLogger("DORAS")
 formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(name)s - %(message)s')
 # Log to file
@@ -77,15 +82,13 @@ async def main():
     params.force_finalize = args.force_finalize
 
     manager = DorasManager(
-        mlst_ref_genes_path=mlst_genes_path,
         barcodes=barcodes,
         folder_path=test_folder,
         mapq=params.min_map_quality,
         overwrite=args.overwrite_previous_ref,
         target_extension_size=args.size,
         params=params,
-        clean_up=args.no_clean_up,
-        test_mode=params.test_mode,  # TODO add params for TEST_MODE
+        clean_up=args.no_clean_up,  # TODO add params for TEST_MODE
         phase=args.phase,
         logger=logger,
     )

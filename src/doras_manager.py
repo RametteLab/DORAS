@@ -19,9 +19,7 @@ class DorasManager:
         self,
         barcodes: List[str],
         folder_path: str,
-        mlst_ref_genes_path: str,
         mapq: int,
-        test_mode: bool,
         overwrite: bool,
         clean_up: bool,
         logger: logging.Logger,
@@ -29,12 +27,13 @@ class DorasManager:
         params: DorasParams,  # TODO add params from toml for the query
         phase=Phase.EXTENSION,
     ):
-        self.barcodes = barcodes  # TODO use the params for that
+        self.barcodes = params.sample_names  # TODO use the params for that
         self.params = params
-        self.total_barcodes = len(barcodes)
+        self.total_barcodes = len(params.sample_names)
+        self.output_dir = Path(params.output_dir_path) / params.experiment_name
+        self.mlst_ref_genes_path = params.mlst_genes_path
+        self.test_mode = params.test_mode
         self.finished = False
-        self.output_dir = Path(folder_path) / params.experiment_name
-        self.mlst_ref_genes_path = mlst_ref_genes_path
         self.processors = []
         self.target_extension_size = target_extension_size
         self.completed_barcodes = 0
@@ -50,7 +49,6 @@ class DorasManager:
         self.logging = logger
         self.logging.info(f"Starting DORAS with parameters: {self.params.model_dump_json(indent=4)}")
         self.mock_files_creators = []
-        self.test_mode = test_mode
         self._setup_processors()
 
     def _setup_processors(self):
