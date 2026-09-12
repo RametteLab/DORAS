@@ -165,6 +165,19 @@ Performs sequence typing against the extended reference.
 python main.py --toml config.toml --phase query
 ```
 
+**Novel STs (retry behavior):** a sample can have a correct allele that is
+nevertheless *new*, in which case the PubMLST API returns no ST match. DORAS
+queries each sample at most 3 times:
+- The first query happens as soon as the sample reaches the depth threshold.
+- Re-queries only happen after a new polishing step has run (each polish, triggered
+  by a new batch of reads, improves the consensus being queried).
+- If no ST is found after the 3 attempts, the sample is still marked as finished,
+  and its ST column is set to `No_ST_found` to stipulate that no corresponding ST
+  was found on the database.
+
+Final typing results are written to `st_results.csv` in the experiment output
+directory.
+
 ## Testing & Development
 
 ### Automated Tasks
