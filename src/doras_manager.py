@@ -13,6 +13,17 @@ from .doras_extension import ExtensionQuery, TerminateTaskGroup
 from .config import DorasParams, Phase
 from .fastq_time_extractor import FastQTimeExtractor
 
+# Novel-ST retry handling (query phase)
+# When an allele is correct but new, the PubMLST API returns no ST match even
+# though the sequence is valid. We allow at most MAX_QUERY_ATTEMPTS queries per
+# barcode; after the first query, a re-query is only allowed once a new
+# polishing step has run (see polish_iterations in ExtensionQuery). If no ST is
+# found after all attempts the barcode is still marked as finished with the
+# NO_ST_FOUND marker in the ST column.
+MAX_QUERY_ATTEMPTS = 3
+NO_ST_FOUND = "No_ST_found"
+UNKNOWN_ST = "Unknown"
+
 
 class DorasManager:
     def __init__(
@@ -93,8 +104,16 @@ class DorasManager:
             )
             self.mock_files_creators.append(tasks)
 
-    async def fetch_consensus_for_sample(self, params, bc):
-        """Process a single sample - used for concurrent execution."""
+    async def fetch_consensus_for_sample(self, params, bc, is_final_attempt=False):
+        """Process a single sample - used for concurrent execution.
+
+        :param params: DorasParams used to reach the ST database.
+        :param bc: Barcode / isolate name to query.
+        :param is_final_attempt: When True and no ST could be solved, the sample
+            is treated as a novel ST (correct allele but no match on the db) and
+            is returned with the NO_ST_FOUND marker instead of "Unknown", so the
+            workflow can mark the barcode as finished.
+        """
         consensus_path = Path(
             Path(self.output_dir)
             / bc
@@ -114,13 +133,22 @@ class DorasManager:
             self.logging.debug(f"ST status for {bc}")
             self.logging.debug(f"{matches}")
 
-            st_value = "Unknown"
+            st_value = UNKNOWN_ST
             final_time = datetime.now()
 
             if matches.get("fields"):
                 st_value = matches.get("fields", {}).get("ST", st_value)
                 final_time = datetime.now()
-            if st_value != "Unknown":
+            elif is_final_attempt:
+                # The allele is correct but new: the API returns no ST match even
+                # after all retry attempts, so stipulate that no corresponding ST
+                # was found and let the workflow mark the barcode as finished.
+                st_value = NO_ST_FOUND
+                self.logging.warning(
+                    f"No corresponding ST found for barcode {bc} after "
+                    f"{MAX_QUERY_ATTEMPTS} query attempts, marking as finished."
+                )
+            if st_value != UNKNOWN_ST:
                 self.logging.info(f"ST profile solved for barcode {bc}: ST{st_value}")
             else:
                 self.logging.warning(f"ST profile not solved for barcode {bc}")
