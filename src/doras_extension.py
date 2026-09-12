@@ -511,6 +511,11 @@ class ExtensionQuery:
         self.query_event = (
             asyncio.Event()
         )  # Event to signal when the query phase can start
+        self.polish_iterations = (
+            0  # Number of polishing steps (new read batches) executed so far
+        )
+        # Used by the manager to gate the novel-ST retries: a re-query is only allowed
+        # after a polishing step, since each polish improves the consensus sequence.
         self.lock = threading.Lock()
         self.complete_headers: Dict[str, Union[bool, str]] = {
             header: (False, time.ctime()) for header in self.target_size
@@ -1166,6 +1171,12 @@ class ExtensionQuery:
                 self.logging.error(f"Error during medaka polishing: {e}")
                 # Wait before retrying
                 await asyncio.sleep(60)
+            # A polishing step was executed because a new batch of reads appeared.
+            # This counter is the signal the manager uses to gate novel-ST retries:
+            # a re-query is only allowed after a new polishing step (see
+            # DorasManager.fetch_consensus_data_new), since polishing improves the
+            # consensus sequence that is being queried against the ST database.
+            self.polish_iterations += 1
         self.logging.info("No new files to process, waiting for next iteration")
         # Sleep until next check or next polishing time, whichever comes first
         # sleep_duration = (
