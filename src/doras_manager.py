@@ -168,12 +168,27 @@ class DorasManager:
         """
         Continuously fetches consensus data and queries the ST database for each sample as they become ready.
 
-        :param params: Parameters defined by the FetchConsensusDataParams Pydantic class.
-        :param max_concurrent: Maximum number of concurrent requests (default: 10).
+        Novel-ST handling: an allele can be correct yet new, in which case the
+        PubMLST API returns no ST match. Each barcode is queried at most
+        MAX_QUERY_ATTEMPTS times:
+
+        - The first query happens as soon as the barcode is ready (depth
+          threshold reached, ``query_event`` set).
+        - Re-queries are only allowed once a new polishing step has run
+          (``p.polish_iterations`` advanced), because each polish improves the
+          consensus sequence that is being queried. Polishing steps that happen
+          before the threshold is reached never trigger a query.
+        - After all attempts without a match the barcode is marked as finished
+          with the NO_ST_FOUND marker (novel ST) instead of staying "Unknown",
+          which also prevents the loop from hanging.
+
+        :param max_concurrent: Maximum number of concurrent requests (default: 1).
         :return: Dictionary containing isolate names and their corresponding ST statuses.
         """
         semaphore = asyncio.Semaphore(max_concurrent)
-        processed_samples = set()  # Track which samples have been processed
+        # Per-barcode retry state for this monitoring call.
+        query_attempts = {p.barcode: 0 for p in self.processors}
+        last_seen_polish = {p.barcode: 0 for p in self.processors}
 
         self.logging.info(
             f"Starting continuous fetch_consensus_data_new with max_concurrent={max_concurrent}"
@@ -183,18 +198,30 @@ class DorasManager:
             # Collect samples that are ready for ST querying
             ready_samples = []
             for p in self.processors:
-                if (
-                    p.query_event.is_set()
-                    and p.st["ST"] == "Unknown"
-                    and p.barcode not in processed_samples
-                ):
+                attempts = query_attempts[p.barcode]
+                if not (p.query_event.is_set() and not p.completed):
+                    continue
+                if attempts == 0:
+                    # First query: allowed as soon as the threshold is reached.
                     ready_samples.append(p.barcode)
-                    self.logging.info(f"Sample {p.barcode} is ready for ST query.")
+                    self.logging.info(
+                        f"Sample {p.barcode} is ready for ST query "
+                        f"(attempt {attempts + 1}/{MAX_QUERY_ATTEMPTS})."
+                    )
+                elif (
+                    attempts < MAX_QUERY_ATTEMPTS
+                    and p.polish_iterations > last_seen_polish[p.barcode]
+                ):
+                    # Re-query only after a new polishing step improved the consensus.
+                    ready_samples.append(p.barcode)
+                    self.logging.info(
+                        f"Sample {p.barcode} is ready for ST re-query after a new "
+                        f"polishing step (attempt {attempts + 1}/{MAX_QUERY_ATTEMPTS})."
+                    )
 
             # Check if we should exit (no more samples to process)
             if not ready_samples:
-                all_done = all(p.st["ST"] != "Unknown" for p in self.processors)
-                if all_done:
+                if all(p.completed for p in self.processors):
                     self.logging.info(
                         "All samples have been processed. Exiting ST query loop."
                     )
@@ -209,29 +236,32 @@ class DorasManager:
             # Create and run tasks for ready samples
             async def process_with_semaphore(bc):
                 async with semaphore:
-                    return await self.fetch_consensus_for_sample(self.params, bc)
+                    is_final_attempt = (
+                        query_attempts[bc] + 1 >= MAX_QUERY_ATTEMPTS
+                    )
+                    return await self.fetch_consensus_for_sample(
+                        self.params, bc, is_final_attempt=is_final_attempt
+                    )
 
             tasks = [process_with_semaphore(bc) for bc in ready_samples]
 
-            ## Verify that all tasks are completed and ST not unknown
-            all_completed = 0
             try:
                 results = await asyncio.gather(*tasks)
 
                 # Process results immediately after they arrive
                 for bc, result in zip(ready_samples, results):
-                    processed_samples.add(bc)
+                    query_attempts[bc] += 1
                     # Update the processor state
                     for p in self.processors:
                         if p.barcode == bc:
-                            p.st["ST"] = result["ST"] or "Unknown"
-                            p.completed = result["ST"] != "Unknown"
-                            if p.completed:
-                                all_completed += 1
+                            last_seen_polish[bc] = p.polish_iterations
+                            p.st["ST"] = result["ST"] or UNKNOWN_ST
+                            p.completed = result["ST"] != UNKNOWN_ST
                             p.st["final_timepoint"] = result["final_timepoint"]
-                            if result["ST"] == "Unknown":
+                            if result["ST"] == UNKNOWN_ST:
                                 self.logging.warning(
-                                    f"ST for sample {p.barcode} could not be determined."
+                                    f"ST for sample {p.barcode} could not be determined "
+                                    f"(attempt {query_attempts[bc]}/{MAX_QUERY_ATTEMPTS})."
                                 )
                             else:
                                 self.logging.info(
@@ -240,11 +270,12 @@ class DorasManager:
                             break
 
                 self.logging.info(
-                    f"Processed {len(results)} samples. Remaining: {len(self.processors) - len(processed_samples)}"
+                    f"Processed {len(results)} samples. Remaining: "
+                    f"{sum(1 for p in self.processors if not p.completed)}"
                 )
 
                 # Check if all samples are done
-                if all_completed == len(self.processors):
+                if all(p.completed for p in self.processors):
                     self.logging.info("All samples have been processed.")
                     break
 
@@ -261,7 +292,7 @@ class DorasManager:
         st_status = {"Isolate": [], "ST": [], "final_timepoint": []}
         for p in self.processors:
             st_status["Isolate"].append(p.barcode)
-            st_status["ST"].append(p.st.get("ST", "Unknown"))
+            st_status["ST"].append(p.st.get("ST", UNKNOWN_ST))
             st_status["final_timepoint"].append((p.st.get("final_timepoint", None)))
 
         self.logging.info(f"Final ST status: {st_status}")
