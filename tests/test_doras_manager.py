@@ -208,3 +208,48 @@ async def test_no_query_before_threshold(
     assert p.polish_iterations >= 2
     assert p.st["ST"] == "69"
     assert result["ST"] == ["69"]
+
+
+@pytest.mark.asyncio
+async def test_mixed_batch_terminates_known_and_novel(
+    mock_params, mock_processor_class, monkeypatch
+):
+    """Regression test for the original infinite hang on novel STs.
+
+    A batch with one known-ST barcode and one novel barcode must terminate:
+    the known barcode is solved on its first query, the novel barcode is
+    retried MAX_QUERY_ATTEMPTS times (once per polishing step) and then marked
+    NO_ST_FOUND, so every processor ends up completed and the query loop
+    returns instead of looping forever.
+    """
+    manager = _manager_for(mock_params, mock_processor_class, ["BC01", "BC02"])
+    for p in manager.processors:
+        p.query_event.set()
+
+    calls = {}
+
+    async def mock_fetch(params_, bc, is_final_attempt=False):
+        calls[bc] = calls.get(bc, 0) + 1
+        if bc == "BC01":
+            return {"Isolate": bc, "ST": "69", "final_timepoint": None}
+        if is_final_attempt:
+            return {"Isolate": bc, "ST": NO_ST_FOUND, "final_timepoint": None}
+        return {"Isolate": bc, "ST": UNKNOWN_ST, "final_timepoint": None}
+
+    monkeypatch.setattr(manager, "fetch_consensus_for_sample", mock_fetch)
+
+    async def fake_sleep(seconds):
+        for proc in manager.processors:
+            if not proc.completed:
+                proc.polish_iterations += 1
+
+    monkeypatch.setattr("src.doras_manager.asyncio.sleep", fake_sleep)
+
+    result = await manager.fetch_consensus_data_new()
+
+    assert calls["BC01"] == 1  # known ST solved on the first query
+    assert calls["BC02"] == MAX_QUERY_ATTEMPTS  # novel ST retried, then stopped
+    st = dict(zip(result["Isolate"], result["ST"]))
+    assert st["BC01"] == "69"
+    assert st["BC02"] == NO_ST_FOUND
+    assert all(p.completed for p in manager.processors)
