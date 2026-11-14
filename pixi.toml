@@ -96,3 +96,6 @@ pysam = ">=0.23.3, <0.24"
 aiogzip = ">=1.2.2, <2"
 pytz = "*"
 scipy = ">=1.17.1, <2"
+pymc = ">=5.16, <6"           # prior-predictive optimal-reference model
+pytensor = ">=2.20, <3"
+arviz = "*"                   # HDI

@@ -43,7 +43,7 @@ This tool circumvents the limitations of Multi-Locus Sequence Typing (MLST) enri
 2. Clone and install:
    ```bash
    git clone git@github.com:RametteLab/DORAS.git
-   cd doras
+   cd DORAS
    pixi install
    ```
 
@@ -70,7 +70,7 @@ TODO: Add conda installation instructions.
 
 ## Project Structure
 ```text
-doras/
+DORAS/
 ├── src/                # Core source code
 │   ├── doras_manager.py   # Main orchestration logic
 │   ├── doras_extension.py # Extension and trimming logic

@@ -1,6 +1,7 @@
 import numpy as np
 import random
 import logging
+import hashlib
 import numpy.typing as npt
 from scipy.stats import gamma
 
@@ -144,56 +145,181 @@ def find_optimal_quantile(
     roi_length=500,
     _num_sim=3,
     _roi_count=7,
+    number_bc=1,
+    refit_gamma=True,
+    n_reads=2000,
+    percent_pores=0.8,
+    conc=10.0,
+    seed=1234,
 ):
+    """Infer the optimal reference-extension size with the DORAS PyMC model.
+
+    Same input/output contract as before (returns ``{"q_max", "ext_length"}``): the
+    read-length distribution is fitted with a Gamma (MLE), a grid of quantiles is
+    evaluated, and for each quantile the reference size is derived exactly as in
+    :func:`size_dist_ratio_from_array`; the enrichment metric is the mean adaptive
+    sampling depth at the ROI loci, averaged over ``_num_sim`` prior-predictive
+    realizations of the DORAS PyMC model (:func:`src.pymc_doras_model.data_gen_wgs_as`).
+
+    ``size`` is the array of read lengths; ``time`` (seconds) is mapped to the
+    model's sequencing time (``time / 3600`` hours). ``number_bc`` is the number of
+    barcodes simulated jointly (default ``1`` — the model is run per barcode).
+    """
+    # Imported lazily so this module stays importable when pymc is not installed.
+    from src.pymc_doras_model import data_gen_wgs_as
+
+    gamma_fit = gamma_mle_q(size, q=q_end)
+    rng = np.random.default_rng(seed=seed)
+
+    if refit_gamma:
+        size_sim = np.int64(
+            rng.gamma(shape=gamma_fit["shape"], scale=gamma_fit["scale"], size=n_reads)
+        )
+    else:
+        size_sim = np.asarray(size, dtype=np.int64)
+        if size_sim.size > n_reads:
+            size_sim = rng.choice(size_sim, size=n_reads, replace=False)
+        elif size_sim.size == 0:
+            size_sim = np.int64(
+                rng.gamma(
+                    shape=gamma_fit["shape"], scale=gamma_fit["scale"], size=n_reads
+                )
+            )
+
+    # Dedicated generator for the prior-predictive draws so the draw sequence is
+    # independent of how many values the read regeneration consumed.
+    draw_rng = np.random.default_rng(rng.integers(0, 2**63, dtype=np.uint64))
+    _hours = float(time) / 3600.0
+    _setting = "wgs" if wgs else "as"
+    _set_val = 0.0 if wgs else 1.0
+
     q_range = np.linspace(q_start, q_end, steps)
-    group_id = []
     q_list = []
     _mean_count = []
     _opt_size_list = []
-    # The reads are going to be fit to a gamma distribution using MLE and the parameters are going to be used to generate new reads for the simulation.
-    gamma_fit = gamma_mle_q(size, q=q_end)
-    rng = np.random.default_rng(seed=1234)
-    size = np.int64(
-        rng.gamma(shape=gamma_fit["shape"], scale=gamma_fit["scale"], size=2000)
-    )
 
     for _q in q_range:
         _ratio_roi, _size_dist, _ratio_roi_opt, _optimal_size, _ratio_roi_alone = (
             size_dist_ratio_from_array(
-                size=size,
+                size=size_sim,
                 roi_count=_roi_count,
                 q=_q,
                 roi_length=roi_length,
                 genome_size=genome_size,
             )
         )
-        print(
-            f"Average ratio of reads containing roi: {np.mean(_ratio_roi_opt)}\n for an extended ref of {_optimal_size}"
+        _read_length = (
+            np.asarray(_ratio_roi),
+            np.asarray(_size_dist),
+            np.asarray(_ratio_roi_opt),
+            np.asarray(_optimal_size),
+            np.asarray(_ratio_roi_alone),
         )
-        _results = [
-            simulate_pores_decay(
-                ratio_roi=tuple(_ratio_roi),
-                ratio_roi_alone=_ratio_roi_alone,
-                size_dist=tuple(_size_dist),
-                simulation_time=time,
-                initial_pores=400,
-                max_pores=500,
-                decay=False,
-                WGS=wgs,
+        _depths = []
+        for _ in range(_num_sim):
+            _real_rng = np.random.default_rng(
+                draw_rng.integers(0, 2**63, dtype=np.uint64)
             )
-            for i in range(_num_sim)
-        ]
-        group_id.append(_q)
-        _l = [len(r.get("accepted_molecules")) * _ratio_roi_opt for r in _results]
-        _opt_size_list.append(_optimal_size)
+            _d = data_gen_wgs_as(
+                read_length=_read_length,
+                number_roi=_roi_count,
+                number_bc=number_bc,
+                rng=_real_rng,
+                _hours=_hours,
+                percent_pores=percent_pores,
+                _bases=0,
+                conc_bc=20,
+                conc_roi=conc,
+                bad_ref=False,
+                setting=_setting,
+            )
+            _sub = _d[_d["setting"] == _set_val]
+            _depths.append(
+                float(_sub.groupby(["barcodes", "ROI"])["values"].mean().mean())
+            )
         q_list.append(_q)
-        _mean_count.append(np.mean(_l))
-    q_max = q_list[np.argmax(_mean_count)]
-    _opt_size = _opt_size_list[np.argmax(_mean_count)]
+        _opt_size_list.append(_optimal_size)
+        _mean_count.append(float(np.mean(_depths)))
+
+    _idx = int(np.argmax(_mean_count))
+    q_max = q_list[_idx]
+    _opt_size = _opt_size_list[_idx]
     print(
-        f"Max read count {max(_mean_count)}  found at {round(q_max, 2)} with ext size of {int(_opt_size)}"
+        f"PyMC max enrichment {max(_mean_count):.3f} found at {round(q_max, 2)} "
+        f"with ext size of {int(_opt_size)}"
     )
-    return {"q_max": round(float(q_max), 2), "ext_length": (int(_opt_size))}
+    return {"q_max": round(float(q_max), 2), "ext_length": int(_opt_size)}
+
+
+def find_optimal_quantile_per_barcode(
+    barcode_reads,
+    time,
+    max_read=50000,
+    q_start=0.5,
+    q_end=0.99,
+    steps=10,
+    wgs=False,
+    genome_size=4_600_000,
+    roi_length=500,
+    _num_sim=3,
+    _roi_count=7,
+    number_bc=1,
+    refit_gamma=True,
+    n_reads=2000,
+    percent_pores=0.8,
+    conc=10.0,
+    seed=1234,
+):
+    """Run :func:`find_optimal_quantile` independently for each barcode.
+
+    ``barcode_reads`` is a ``dict`` mapping ``barcode -> array-like of read
+    lengths`` or a pandas ``DataFrame`` with ``barcode`` and ``length`` columns.
+    Reads longer than ``max_read`` are dropped per barcode before fitting (matching
+    the workflow filter ``query_length <= 50000``). Returns a dict mapping
+    ``barcode (str) -> {"q_max", "ext_length"}``; a barcode with no reads left
+    after the filter maps to ``{"q_max": nan, "ext_length": 0}``.
+    """
+    if isinstance(barcode_reads, dict):
+        items = list(barcode_reads.items())
+    else:  # pandas DataFrame with 'barcode' and 'length' columns
+        items = [
+            (str(bc), grp.to_numpy())
+            for bc, grp in barcode_reads.groupby("barcode")["length"]
+        ]
+
+    if not items:
+        return {}
+
+    out = {}
+    for barcode, reads in items:
+        reads = np.asarray(reads, dtype=np.int64)
+        reads = reads[reads <= max_read]
+        if reads.size == 0:
+            out[str(barcode)] = {"q_max": np.nan, "ext_length": 0}
+            continue
+        # Stable, independent seed per barcode (order- and run-independent).
+        b_seed = int.from_bytes(
+            hashlib.sha256(f"{seed}:{barcode}".encode()).digest()[:8], "little"
+        )
+        out[str(barcode)] = find_optimal_quantile(
+            size=reads,
+            time=time,
+            q_start=q_start,
+            q_end=q_end,
+            steps=steps,
+            wgs=wgs,
+            genome_size=genome_size,
+            roi_length=roi_length,
+            _num_sim=_num_sim,
+            _roi_count=_roi_count,
+            number_bc=number_bc,
+            refit_gamma=refit_gamma,
+            n_reads=n_reads,
+            percent_pores=percent_pores,
+            conc=conc,
+            seed=b_seed,
+        )
+    return out
 
 
 def gamma_size(mu, sigma, n: int, seed=1234):
