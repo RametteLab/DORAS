@@ -58,7 +58,9 @@ class DorasManager:
         self.phase_switching_event = asyncio.Event()
         self.done_event = asyncio.Event()
         self.logging = logger
-        self.logging.info(f"Starting DORAS with parameters: {self.params.model_dump_json(indent=4)}")
+        self.logging.info(
+            f"Starting DORAS with parameters: {self.params.model_dump_json(indent=4)}"
+        )
         self.mock_files_creators = []
         self._setup_processors()
 
@@ -236,9 +238,7 @@ class DorasManager:
             # Create and run tasks for ready samples
             async def process_with_semaphore(bc):
                 async with semaphore:
-                    is_final_attempt = (
-                        query_attempts[bc] + 1 >= MAX_QUERY_ATTEMPTS
-                    )
+                    is_final_attempt = query_attempts[bc] + 1 >= MAX_QUERY_ATTEMPTS
                     return await self.fetch_consensus_for_sample(
                         self.params, bc, is_final_attempt=is_final_attempt
                     )

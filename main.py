@@ -4,9 +4,6 @@ import argparse
 import asyncio
 import logging
 from pathlib import Path
-import tomlkit
-import tomllib
-import sys
 
 from src.doras_extension import Phase
 from src.doras_manager import DorasManager
@@ -44,19 +41,23 @@ parser.add_argument(
     help="Finish the trimming process without completing the extension",
 )
 parser.add_argument(
-    "--no_clean_up", action="store_true", help="Do not remove the concatenanted fastq file"
+    "--no_clean_up",
+    action="store_true",
+    help="Do not remove the concatenanted fastq file",
 )
 parser.add_argument("--debug", action="store_true", help="Enable debug logging")
-parser.add_argument("--validate_toml", action="store_true", help="Validate the TOML file")##TODO TOML validator
+parser.add_argument(
+    "--validate_toml", action="store_true", help="Validate the TOML file"
+)  ##TODO TOML validator
 
 args = parser.parse_args()
 
 params = load_params_from_toml(args.toml)
 
 logger = logging.getLogger("DORAS")
-formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(name)s - %(message)s')
+formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(name)s - %(message)s")
 # Log to file
-log_file = f'{params.experiment_name}.log'
+log_file = f"{params.experiment_name}.log"
 file_handler = logging.FileHandler(log_file)
 file_handler.setFormatter(formatter)
 file_handler.setLevel(logging.DEBUG)
@@ -72,8 +73,8 @@ logger.addHandler(file_handler)
 logger.addHandler(stream_handler)
 logger.propagate = False
 
+
 async def main():
-    mlst_genes_path = params.mlst_genes_path
     test_folder = params.output_dir_path
     if params.test_mode:
         test_folder = Path(params.output_dir_path)

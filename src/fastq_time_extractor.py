@@ -6,7 +6,6 @@ import asyncio
 from pathlib import Path
 
 
-
 class FastQTimeExtractor:
     """
     A class to handle FASTQ files with timestamps and extract reads based on time ranges.
