@@ -551,7 +551,9 @@ class ExtensionQuery:
             raise asyncio.CancelledError()
 
         if self.concatenated_file.exists() and not self.test_mode:
-            self.logging.info(f"Erase previous concatenated file: {self.concatenated_file}")
+            self.logging.info(
+                f"Erase previous concatenated file: {self.concatenated_file}"
+            )
             self.concatenated_file.unlink()
 
         output_path = self.output_dir / f"{self.barcode}_extended_ref.fasta"
@@ -578,7 +580,6 @@ class ExtensionQuery:
 
     async def concatenate_fastq_files_async(self):
         try:
-
             concatenated_file = (
                 self.output_dir / f"{self.barcode}_concatenated.fastq.gz"
             )
@@ -591,7 +592,6 @@ class ExtensionQuery:
             ]
             if not self.new_files_to_process():
                 self.logging.debug("NoNewFilesToProcess")
-
 
             if not fastq_files:
                 self.logging.critical(
@@ -606,12 +606,13 @@ class ExtensionQuery:
 
             # Determine which files are new
             new_fastq_files = [
-                f for f in fastq_files 
-                if str(f) not in self.processed_files
+                f for f in fastq_files if str(f) not in self.processed_files
             ]
 
             if not new_fastq_files:
-                self.logging.debug("All FASTQ files are already concatenated. Skipping.")
+                self.logging.debug(
+                    "All FASTQ files are already concatenated. Skipping."
+                )
                 return
 
             # Determine file mode: 'wb' to overwrite, 'ab' to append
@@ -624,7 +625,9 @@ class ExtensionQuery:
 
             async with aiofiles.open(concatenated_file, file_mode) as outfile:
                 for fastq in new_fastq_files:
-                    self.logging.debug(f"Concatenating {fastq.name} into {concatenated_file.name}")
+                    self.logging.debug(
+                        f"Concatenating {fastq.name} into {concatenated_file.name}"
+                    )
                     async with aiofiles.open(fastq, "rb") as infile:
                         content = await infile.read()
                         await outfile.write(content)
@@ -640,7 +643,6 @@ class ExtensionQuery:
 
         except Exception as e:
             self.logging.error(f"Error concatenating FASTQ files: {e}")
-
 
     async def extension_process(self, file_path: str):
         """
@@ -780,7 +782,9 @@ class ExtensionQuery:
                     all_done = False
 
                     if self.params.force_finalize:
-                        self.logging.info(f"Forcing the finalization of {self.barcode} ")
+                        self.logging.info(
+                            f"Forcing the finalization of {self.barcode} "
+                        )
                         all_done = True
 
                 else:
@@ -974,7 +978,6 @@ class ExtensionQuery:
             while not self.completed:
                 if self.phase == Phase.EXTENSION and not self.extension_complete:
                     try:
-
                         await self.concatenate_fastq_files_async()
                         await asyncio.sleep(60)
 
@@ -1062,6 +1065,7 @@ class ExtensionQuery:
         self.logging.info(
             f"Finalizing process, trimming the extended reference of {self.barcode} and saving it to {str(self.query_ref)}"
         )
+
     def new_files_to_process(self):
 
         # previously_processed_files = len(self.processed_files)
