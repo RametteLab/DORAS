@@ -218,6 +218,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- local scratch / generated (do not commit) ---
+.DS_Store
+ext_bench/
+mei_benchmark/
+DORAStetete/
+DORAStetetepppp/
+DORAStetete.toml
+DORAStetetepppp.toml
+DORAS_11.toml
+doras_toml_config.py
+tests/ref1_up_ext102*.fasta
 ^_*
-testdoras/ testdoras2/
+testdoras/
+testdoras2/
 testdoras/barcode01/timepoint_0_20260128_102602_1h.fastq.gz testdoras/barcode01/timepoint_1_20260128_112602_1h.fastq.gz testdoras/barcode01/timepoint_2_20260128_122602_1h.fastq.gz testdoras/barcode02/timepoint_0_20260128_102602_1h.fastq.gz testdoras/barcode02/timepoint_1_20260128_112602_1h.fastq.gz testdoras/barcode02/timepoint_2_20260128_122602_1h.fastq.gz testdoras/barcode03/timepoint_0_20260128_102602_1h.fastq.gz testdoras/barcode03/timepoint_1_20260128_112602_1h.fastq.gz testdoras/barcode03/timepoint_2_20260128_122602_1h.fastq.gz testdoras/barcode04/timepoint_0_20260128_102602_1h.fastq.gz testdoras/barcode04/timepoint_1_20260128_112602_1h.fastq.gz testdoras/barcode04/timepoint_2_20260128_122602_1h.fastq.gz testdoras2/barcode01/barcode01_concatenated.fastq.gz testdoras2/barcode01/barcode01_extended_ref.fasta testdoras2/barcode01/barcode01_extended_ref_postprocessing testdoras2/barcode01/barcode01_final_ref.fasta testdoras2/barcode01/barcode01_final_ref.fasta.fai testdoras2/barcode01/barcode01_final_ref.fasta.map-ont.mmi testdoras2/barcode01/barcode01_final_ref_trimmed.fasta testdoras2/barcode01/barcode01_final_ref_trimmed.fasta.fai testdoras2/barcode01/barcode01_final_ref_trimmed.fasta.map-ont.mmi testdoras2/barcode01/barcode01_nodes.json testdoras2/barcode01/barcode01_target_extension_size.bed testdoras2/barcode02/barcode02_concatenated.fastq.gz testdoras2/barcode02/barcode02_extended_ref.fasta testdoras2/barcode02/barcode02_extended_ref_postprocessing testdoras2/barcode02/barcode02_final_ref.fasta testdoras2/barcode02/barcode02_final_ref.fasta.fai testdoras2/barcode02/barcode02_final_ref.fasta.map-ont.mmi testdoras2/barcode02/barcode02_final_ref_trimmed.fasta testdoras2/barcode02/barcode02_final_ref_trimmed.fasta.fai testdoras2/barcode02/barcode02_final_ref_trimmed.fasta.map-ont.mmi testdoras2/barcode02/barcode02_nodes.json testdoras2/barcode02/barcode02_target_extension_size.bed testdoras2/barcode03/barcode03_concatenated.fastq.gz testdoras2/barcode03/barcode03_extended_ref.fasta testdoras2/barcode03/barcode03_extended_ref_postprocessing testdoras2/barcode03/barcode03_final_ref.fasta testdoras2/barcode03/barcode03_final_ref.fasta.fai testdoras2/barcode03/barcode03_final_ref.fasta.map-ont.mmi testdoras2/barcode03/barcode03_final_ref_trimmed.fasta testdoras2/barcode03/barcode03_final_ref_trimmed.fasta.fai testdoras2/barcode03/barcode03_final_ref_trimmed.fasta.map-ont.mmi testdoras2/barcode03/barcode03_nodes.json testdoras2/barcode03/barcode03_target_extension_size.bed testdoras2/barcode04/barcode04_concatenated.fastq.gz testdoras2/barcode04/barcode04_extended_ref.fasta testdoras2/barcode04/barcode04_extended_ref_postprocessing testdoras2/barcode04/barcode04_final_ref.fasta testdoras2/barcode04/barcode04_final_ref.fasta.fai testdoras2/barcode04/barcode04_final_ref.fasta.map-ont.mmi testdoras2/barcode04/barcode04_final_ref_trimmed.fasta testdoras2/barcode04/barcode04_final_ref_trimmed.fasta.fai testdoras2/barcode04/barcode04_final_ref_trimmed.fasta.map-ont.mmi testdoras2/barcode04/barcode04_nodes.json testdoras2/barcode04/barcode04_target_extension_size.bed
