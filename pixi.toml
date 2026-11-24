@@ -23,6 +23,7 @@ hatchling = "==1.26.3"
 [tasks]
 fmt = "ruff format --check ."
 lint = "ruff check ."
+test = "python -m pytest tests/ -q"
 test_long = { cmd = [
     "main.py",
     "--toml",
