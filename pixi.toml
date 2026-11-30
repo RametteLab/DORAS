@@ -24,27 +24,27 @@ hatchling = "==1.26.3"
 fmt = "ruff format --check ."
 lint = "ruff check ."
 test = "python -m pytest tests/ -q"
-test_long = { cmd = [
+simulate_long = { cmd = [
     "main.py",
     "--toml",
     "doras_test.toml",
     "--size","20000",
 ],depends-on=["set","clean_up"]}
-test_ext = { cmd = [
+simulate_ext = { cmd = [
     "python","main.py",
     "--toml",
     "doras_test.toml",
     "--size","3000",
 ],depends-on=["set","clean_up"]}
 
-test_query = { cmd = [
+simulate = { cmd = [
     "python","main.py",
     "--toml",
     "doras_test.toml",
     "--phase","query"
-],depends-on=["test_ext"]}
+],depends-on=["simulate_ext"]}
 
-test_with_extension_compute = { cmd = ["python",
+simulate_full = { cmd = ["python",
     "main.py",
     "--toml",
     "doras_test.toml",

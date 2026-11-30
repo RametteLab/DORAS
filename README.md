@@ -49,15 +49,15 @@ This tool circumvents the limitations of Multi-Locus Sequence Typing (MLST) enri
 
 
 ### Verification that installation was successful
-To verify that the installation was successful, you can run a test that will simulate a full run by extracting reads from a test directory and running the extension phase on them.
-This will simulate the typical behavior of a real sequencing run.
-The config of the run can be changed by modifying the `doras_test.toml` file. The reads used for the test can be found in the `test_data` directory. This can be modified but they must contain the timestamps of Nanopore in the headers.
-The details of how to set up such tests can be found in the [Testing & Development](#testing--development) section.
+To verify that the installation was successful, run a short **simulation** (`pixi run simulate`). It extracts reads from a test directory and runs the extension phase, then the query phase, to reproduce the typical behaviour of a real sequencing run.
+
+The config of the run can be changed by modifying the `doras_test.toml` file. The reads used for the simulation can be found in the `test_data` directory. This can be modified but they must contain the timestamps of Nanopore in the headers.
+The details of how to set up such simulations can be found in the [Testing & Development](#testing--development) section.
 
 ```bash
-pixi run test_query
+pixi run simulate
 ```
-The test will take a few minutes to complete since it's only building a small extension (default is 3000 bp).
+The simulation will take a few minutes to complete since it's only building a small extension (default is 3000 bp).
 If everything is working correctly, you should see this line at the end of script in the terminal:
 
 ```
@@ -181,12 +181,21 @@ directory.
 
 ## Testing & Development
 
-### Automated Tasks
+> **Unit tests vs simulations.** Two different things share the word "test" here:
+> - **Unit tests** — `pixi run test` runs the pytest suite in `tests/`. These check
+>   individual functions and are what CI runs.
+> - **Simulations** — `pixi run simulate*` run the full pipeline (`main.py`) on
+>   existing FastQ files, driven by `doras_test.toml`. In that config, the
+>   `[test_mode]` section means "simulate from existing reads", not unit testing.
+
+### Automated tasks
 Use `pixi run` to execute predefined tasks:
-- `test_query`: Runs a full simulation from extension to query.
-- `test_ext`: Runs the extension phase on test data.
-- `test_long`: Runs an extended test suite.
-- `clean_up`: Removes temporary test directories.
+- `test`: Runs the unit-test suite (`pytest tests/`).
+- `simulate`: Runs a full simulation, extension phase then query phase.
+- `simulate_ext`: Runs the extension phase on the test data.
+- `simulate_long`: Runs a longer simulation.
+- `simulate_full`: Runs the full pipeline including the extension compute.
+- `clean_up`: Removes the temporary simulation directories.
 
 
 ## Citation
